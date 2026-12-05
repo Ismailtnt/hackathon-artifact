@@ -4,7 +4,7 @@ from threading import RLock
 
 from src.offline import QUESTIONS
 from src.prompts import ROOT
-from src.tools.security import BLOCK_TYPES, CARD_TYPES, supported_action, verified_identity
+from src.tools.security import BLOCK_TYPES, CARD_TYPES, missing_action_evidence, verified_identity
 from src.validators import finalize
 from data.banking_schema import FIELDS
 
@@ -16,7 +16,7 @@ REPLIES = {
         "ticket": "Votre ticket est {ticket}.",
         "callback": "Un conseiller vous rappellera.",
         "uncertain": "La banque n’a pas confirmé l’action. Contactez un conseiller.",
-        "evidence": "Pouvez-vous préciser l’incident et, s’il s’agit d’une carte, ses quatre derniers chiffres ?",
+        "closed_changed": "Le ticket {ticket} est déjà ouvert. Contactez un conseiller pour le corriger.",
     },
     "arabizi": {
         "retry": "Ma t2kkednach mn had lma3louma. 3afak t2kked. ",
@@ -24,7 +24,7 @@ REPLIES = {
         "ticket": "Numro ticket dyalk howa {ticket}.",
         "callback": "Wa7d lmostachar ghadi y3ayet lik.",
         "uncertain": "Lbanka ma akkdatsh l3amaliya. Ttassel b mostachar.",
-        "evidence": "Chno lmochkil li w9e3? Ila lcarta, 3tini akhir 4 ar9am dyalha.",
+        "closed_changed": "Ticket {ticket} rah m7elloul. Ttassel b mostachar bach tsse77o.",
     },
     "arabic": {
         "retry": "ما تأكدناش من هاد المعلومة. عافاك تأكد. ",
@@ -32,7 +32,7 @@ REPLIES = {
         "ticket": "رقم التذكرة ديالك هو {ticket}.",
         "callback": "غادي يعيط ليك مستشار.",
         "uncertain": "البنك ما أكدش العملية. تاصل بمستشار.",
-        "evidence": "شنو المشكل اللي وقع؟ إلا كان ديال الكارط، عطيني آخر ربعة أرقام ديالها.",
+        "closed_changed": "التذكرة {ticket} تسجلات. تاصل بمستشار باش تصححها.",
     },
 }
 
@@ -76,6 +76,10 @@ class Banking:
         if actions.get("verification_escalation"):
             return messages["callback"]
         if actions.get("ticket_id"):
+            if verification.get("ticket_fields") != fields:
+                verification["status"] = "closed_changed"
+                return messages["closed_changed"].format(ticket=actions["ticket_id"])
+            verification["status"] = "verified"
             return self.summary(actions, messages)
         declaration = finalize(fields, state["today"])
         if declaration.fields.model_dump() != fields:
@@ -83,8 +87,10 @@ class Banking:
         if not cin or not (fields["full_name"] or fields["phone"]) or (incident in CARD_TYPES and not card):
             verification["status"] = "pending"
             return ""
-        if not supported_action(state):
-            return messages["evidence"]
+        unsupported = missing_action_evidence(state)
+        if unsupported:
+            verification.update(status="pending", field=unsupported)
+            return QUESTIONS[state["style"]][FIELDS.index(unsupported)]
 
         fingerprint = (cin, fields["full_name"], fields["phone"], card if incident in CARD_TYPES else None)
         if verification.get("status") != "verified" or tuple(verification.get("fingerprint", ())) != fingerprint:
@@ -130,6 +136,7 @@ class Banking:
                 actions["uncertain"] = True
                 return messages["uncertain"]
             actions["ticket_id"] = result["ticket_id"]
+            verification["ticket_fields"] = dict(fields)
             if (fields["amount_mad"] or 0) > self.tools.ESCALATION_THRESHOLD_MAD:
                 result = self.tools.escalate_to_human("amount above threshold", cin)
                 if result.get("ok") is not True:

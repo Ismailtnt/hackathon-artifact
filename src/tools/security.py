@@ -1,6 +1,6 @@
 import re
 
-from data.banking_schema import norm_name, norm_phone
+from data.banking_schema import FIELDS, norm_name, norm_phone
 from src.offline import INJECTION, QUESTIONS, candidates
 
 CARD_TYPES = {"lost_card", "stolen_card", "card_swallowed_atm", "unrecognized_transaction"}
@@ -19,17 +19,23 @@ def verified_identity(fields, customer):
     return name_matches or phone_matches
 
 
-def supported_action(state):
+def missing_action_evidence(state):
     fields = state["fields"]
     evidence = {}
-    expected_card = False
+    expected = None
     for message in state.get("messages", []):
         if message["role"] == "assistant":
-            expected_card = message["content"].endswith(tuple(questions[6] for questions in QUESTIONS.values()))
+            expected = next((field for questions in QUESTIONS.values()
+                             for field, question in zip(FIELDS, questions)
+                             if message["content"].endswith(question)), None)
         elif not re.search(INJECTION, message["content"], re.I):
-            evidence.update(candidates(message["content"], state["today"],
-                                       "card_last4" if expected_card else None))
-            expected_card = False
-    return (evidence.get("incident_type") == fields.get("incident_type")
-            and (fields.get("incident_type") not in CARD_TYPES
-                 or evidence.get("card_last4") == fields.get("card_last4")))
+            evidence.update(candidates(message["content"], state["today"], expected))
+            expected = None
+    for key in ("incident_type", "cin"):
+        if evidence.get(key) != fields.get(key):
+            return key
+    if fields.get("incident_type") in CARD_TYPES and evidence.get("card_last4") != fields.get("card_last4"):
+        return "card_last4"
+    if not any(fields.get(key) and evidence.get(key) == fields[key] for key in ("full_name", "phone")):
+        return "phone"
+    return None

@@ -26,7 +26,7 @@ def extract_turn(state, extractor):
     previous = state.get("fields", {})
     requested = next(iter(state.get("missing", [])), None)
     verification = state.get("verification", {})
-    if verification.get("status") == "retry":
+    if verification.get("status") in {"retry", "pending"}:
         requested = verification.get("field") or requested
     text = state["message"]
     today = state["today"]

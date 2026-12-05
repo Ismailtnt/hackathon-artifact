@@ -84,3 +84,13 @@ def test_retry_accepts_bare_corrected_card(bank):
     assert turn(graph, "case", text, TODAY)["verification"]["status"] == "retry"
     assert turn(graph, "case", card)["actions"]["ticket_id"]
     assert actions(log) == ["find_customer", "find_customer", "block_card", "create_ticket"]
+
+
+def test_correction_after_ticket_cannot_reopen_actions(bank):
+    graph, customer, log = bank
+    original = turn(graph, "case", "J’ai perdu ma carte hier. " + details(customer), TODAY)
+    correction = turn(graph, "case", "Non pardon, CIN ZZ12345.")
+    assert correction["fields"]["cin"] == "ZZ12345"
+    assert correction["verification"]["status"] == "closed_changed"
+    assert correction["actions"]["ticket_id"] == original["actions"]["ticket_id"]
+    assert actions(log) == ["find_customer", "block_card", "create_ticket"]
