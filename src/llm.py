@@ -3,6 +3,7 @@ and a tool-calling loop."""
 import hashlib
 import json
 import random
+import re
 import sys
 import threading
 import time
@@ -21,8 +22,17 @@ RETRYABLE = (
 )
 
 
+_THINK = re.compile(r"<think>.*?</think>", re.S)
+
+
+def strip_think(text):
+    """Qwen3-style models may prepend <think>...</think>; it is never part of the answer."""
+    return _THINK.sub("", text or "").strip()
+
+
 def first_json_object(text):
     """Parse the first {...} object in text (tolerates ```json fences / surrounding prose)."""
+    text = strip_think(text)
     start = text.find("{")
     if start < 0:
         raise ValueError(f"no JSON object in answer: {text[:200]!r}")
@@ -87,11 +97,11 @@ class LLMController:
 
     def _call(self, messages, json_mode, temperature, max_tokens):
         kw = dict(model=self.model, messages=messages, temperature=temperature, max_tokens=max_tokens)
-        if json_mode:
+        if json_mode and config.JSON_MODE:
             kw["response_format"] = {"type": "json_object"}
         resp = self.client.chat.completions.create(**kw)
         self._log_usage(resp.usage)
-        return resp.choices[0].message.content or ""
+        return strip_think(resp.choices[0].message.content)
 
     def _with_retries(self, fn, retry_on=RETRYABLE):
         for attempt in range(self.tries):
@@ -183,7 +193,7 @@ class LLMController:
             msg = self._with_retries(
                 lambda: self._call_tools(messages, tools, temperature, max_tokens, choice))
             if not msg.tool_calls:
-                answer = msg.content or ""
+                answer = strip_think(msg.content)
                 messages.append({"role": "assistant", "content": answer})
                 return answer, messages
             messages.append({"role": "assistant", "content": msg.content or "", "tool_calls": [
