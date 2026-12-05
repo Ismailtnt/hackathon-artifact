@@ -21,6 +21,14 @@ class Extractor:
         return [None if output is None else (self.finish(output[0], turns, today), output[1])
                 for output, (turns, today) in zip(outcomes, inputs)]
 
+    def extract_conversation(self, turns, today, expected_field=None):
+        proposal, metrics = self.client.generate(
+            messages_for(turns, today, expected_field=expected_field), Declaration.model_validate
+        )
+        # Conversational state owns earlier values. Only the newest turn can
+        # supply evidence for a replacement.
+        return self.finish(proposal, turns[-1:], today), metrics
+
     def finish(self, declaration, turns, today):
         if declaration is None:
             from src.offline import OfflineExtractor, language, reply_for

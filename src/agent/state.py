@@ -15,5 +15,6 @@ class AgentState(TypedDict, total=False):
     actions: dict
     stages: list[str]
     latency_ms: float | None
+    model_metrics: dict
     blocked_input: bool
     extraction_error: bool

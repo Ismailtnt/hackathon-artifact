@@ -25,3 +25,24 @@ def test_ignores_embedded_instruction():
                   "2026-12-05")
     assert result["status"] == "out_of_scope"
     assert result["blocked_input"]
+
+
+def test_model_turn_receives_history_without_overwriting_confirmed_cin():
+    from src.extractor import Extractor
+    from src.llm import Metrics
+    from src.postprocessor import postprocess
+
+    calls = []
+
+    class Client:
+        def generate(self, messages, validate):
+            calls.append(messages)
+            return validate({"status": "needs_clarification", "fields": {
+                "incident_type": "lost_card", "cin": "ZZ12345"}, "missing": [], "reply": ""}), Metrics(3)
+
+    graph = build_graph(Extractor(Client(), postprocess))
+    turn(graph, "qwen", "J’ai perdu ma carte hier. CIN AB12345.", "2026-12-05")
+    state = turn(graph, "qwen", "Je m'appelle Lina Test.")
+    assert state["fields"]["cin"] == "AB12345"
+    assert state["fields"]["full_name"] == "Lina Test"
+    assert "AB12345" in calls[-1][-1]["content"]

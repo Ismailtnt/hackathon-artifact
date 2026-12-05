@@ -19,7 +19,7 @@ def prepare(state):
     return {"message": text, "today": today, "style": style, "stages": ["input"],
             "messages": [*prior, {"role": "user", "content": text}],
             "blocked_input": bool(re.search(INJECTION, text, re.I)),
-            "extraction_error": False, "latency_ms": None}
+            "extraction_error": False, "latency_ms": None, "model_metrics": {}}
 
 
 def extract_turn(state, extractor):
@@ -36,7 +36,12 @@ def extract_turn(state, extractor):
 
     local = candidates(text, today, requested)
     try:
-        model, metrics = extractor.extract([text], today, requested)
+        if hasattr(extractor, "extract_conversation"):
+            turns = [entry["content"] for entry in state["messages"]
+                     if entry["role"] == "user" and not re.search(INJECTION, entry["content"], re.I)]
+            model, metrics = extractor.extract_conversation(turns[-6:], today, requested)
+        else:
+            model, metrics = extractor.extract([text], today, requested)
     except LLMError:
         declaration = finalize(previous, today, out_of_scope=not previous.get("incident_type"))
         return {**declaration.model_dump(), "extraction_error": True,
@@ -55,6 +60,9 @@ def extract_turn(state, extractor):
         if previous.get(key) is not None and previous[key] != value
     ]
     return {**declaration.model_dump(), "latency_ms": metrics.latency_ms,
+            "model_metrics": {"prompt_tokens": metrics.prompt_tokens,
+                              "completion_tokens": metrics.completion_tokens,
+                              "valid_json": metrics.valid_json},
             "corrections": [*state.get("corrections", []), *corrections],
             "stages": [*state["stages"], "extract", "validate"]}
 
