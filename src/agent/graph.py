@@ -1,3 +1,5 @@
+from threading import RLock
+
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 
@@ -5,6 +7,8 @@ from src.agent.nodes import extract_turn, prepare, respond
 from src.agent.routing import after_extraction
 from src.agent.state import AgentState
 from src.offline import OfflineExtractor
+
+_THREAD_LOCKS = tuple(RLock() for _ in range(32))
 
 
 def build_graph(extractor=None, bank=None):
@@ -36,7 +40,8 @@ def turn(graph, thread_id, message, today=None):
     # A thread's reference date is set once so corrections and relative dates
     # keep the same interpretation throughout the declaration.
     data = {"message": message}
-    stored = graph.get_state(config).values
-    if today and not stored.get("today"):
-        data["today"] = today
-    return graph.invoke(data, config)
+    with _THREAD_LOCKS[hash(thread_id) % len(_THREAD_LOCKS)]:
+        stored = graph.get_state(config).values
+        if today and not stored.get("today"):
+            data["today"] = today
+        return graph.invoke(data, config)

@@ -7,3 +7,4 @@
 | 2 | Partiel | Normalisation, validation métier, contrôle de provenance et extracteur local testés. Comparaison de la baseline et de la version hybride conditionnée par l’accès DeepSeek. |
 | 3 | Partiel | Index TF-IDF de 2 500 exemples train, benchmark et analyse d’erreurs. Comparaison V0–V2 conditionnée par l’accès DeepSeek. E5 reste hors du périmètre évalué. |
 | 4 | Validé hors ligne | LangGraph, mémoire isolée, clarification unique, corrections et refus des instructions injectées. Suite de 9 tests réussie. |
+| 5 | Validé hors ligne | Vérification, blocage urgent, ticket, seuil de 10 000 DH, escalade et idempotence. Suite de 17 tests et journaux temporaires. |
