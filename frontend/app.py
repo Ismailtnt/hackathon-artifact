@@ -1,6 +1,8 @@
 import html
+import json
 import re
 from os import environ
+from pathlib import Path
 from uuid import uuid4
 
 import streamlit as st
@@ -20,7 +22,8 @@ STATUSES = {
     "out_of_scope": "Hors périmètre",
 }
 VERIFICATION = {"verified": "Vérifiée", "retry": "À confirmer",
-                "escalated": "Transmise à un conseiller", "pending": "En attente"}
+                "escalated": "Transmise à un conseiller", "pending": "En attente",
+                "closed_changed": "Correction à faire sur le ticket ouvert"}
 ACTION_NAMES = {"blocked_card": "Carte bloquée", "ticket_id": "Ticket créé",
                 "verification_escalation": "Vérification transmise",
                 "amount_escalation": "Montant élevé transmis", "uncertain": "Action non confirmée"}
@@ -42,6 +45,20 @@ def masked(fields):
 def message_html(content):
     direction = "rtl" if re.search(r"[\u0621-\u064a]", content) else "auto"
     return f'<div class="chat-text" dir="{direction}">{html.escape(content)}</div>'
+
+
+def training_details(adapter):
+    if not adapter:
+        return {}
+    folder = Path(adapter).resolve()
+    report = folder.parent / "training_report.json"
+    try:
+        details = json.loads(report.read_text(encoding="utf-8"))
+        if Path(details["adapter"]).resolve() == folder:
+            return details
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    return {}
 
 
 def start(model_dir, adapter):
@@ -81,6 +98,8 @@ with st.sidebar:
             st.error(str(error))
             st.stop()
     st.caption("Qwen 2.5 · Adaptateur PEFT" if model_dir and adapter else "Mode de développement par règles")
+    if adapter:
+        st.caption(f"Adaptateur sélectionné · {Path(adapter).name}")
     if st.button("Nouvelle conversation", use_container_width=True):
         start(model_dir, adapter)
         st.rerun()
@@ -129,6 +148,19 @@ with panel:
                 st.write(" → ".join(STAGES.get(stage, stage) for stage in stages))
             if state.get("latency_ms") is not None:
                 st.metric("Temps d’extraction", f"{state['latency_ms']:.1f} ms")
+            metrics = state.get("model_metrics", {})
+            if metrics.get("prompt_tokens") is not None:
+                st.caption(f"Tokens Qwen · {metrics['prompt_tokens']} entrée · {metrics['completion_tokens']} sortie")
+                if not metrics.get("valid_json"):
+                    st.caption("Sortie Qwen invalide · déclaration contrôlée par les règles locales")
+            training = training_details(adapter)
+            if training:
+                st.caption(f"Fine-tuning · {training['global_step']} étapes · {training['usable']} exemples · "
+                           f"{training['trainable_parameters']:,} paramètres entraînables")
+                loss = [{"Étape": row["step"], "Loss": row["loss"]}
+                        for row in training.get("loss_history", []) if "loss" in row and "step" in row]
+                if loss:
+                    st.line_chart(loss, x="Étape", y="Loss")
             st.json({"status": state["status"], "fields": visible, "missing": state["missing"],
                      "reply": state["reply"]})
     else:

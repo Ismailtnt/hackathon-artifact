@@ -38,3 +38,11 @@ def test_streamlit_chat(tmp_path, monkeypatch):
     assert len(app.chat_message) == 2
     assert "À compléter" in [item.value for item in app.markdown]
     assert not (tmp_path / "app.jsonl").exists()
+
+
+def test_configured_missing_adapter_is_visible(tmp_path, monkeypatch):
+    monkeypatch.setenv("QWEN_MODEL_DIR", str(tmp_path / "model"))
+    monkeypatch.setenv("QWEN_ADAPTER_DIR", str(tmp_path / "missing"))
+    app = AppTest.from_file(ROOT / "frontend" / "app.py", default_timeout=10).run()
+    assert not app.exception
+    assert any("incomplete" in item.value for item in app.error)
