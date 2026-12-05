@@ -3,4 +3,5 @@ cache/
 !predictions.jsonl
 .env
 __pycache__/
+.venv/
 !data/*.jsonl
