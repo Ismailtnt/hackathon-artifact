@@ -6,3 +6,4 @@
 | 1 | Partiel | Extraction JSON et pipeline hors ligne. Appel DeepSeek et baseline 20 cas en attente d’une clé, d’une autorisation d’appel payant et d’un endpoint autorisé pour les données officielles. |
 | 2 | Partiel | Normalisation, validation métier, contrôle de provenance et extracteur local testés. Comparaison de la baseline et de la version hybride conditionnée par l’accès DeepSeek. |
 | 3 | Partiel | Index TF-IDF de 2 500 exemples train, benchmark et analyse d’erreurs. Comparaison V0–V2 conditionnée par l’accès DeepSeek. E5 reste hors du périmètre évalué. |
+| 4 | Validé hors ligne | LangGraph, mémoire isolée, clarification unique, corrections et refus des instructions injectées. Suite de 9 tests réussie. |
