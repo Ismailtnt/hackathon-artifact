@@ -5,7 +5,26 @@ import sys
 
 from src import config
 
-DATA_DIR = os.getenv("BANK_DATA_DIR", str(config.ROOT / "data"))
+from pathlib import Path
+
+
+def _find_data_dir():
+    """The folder holding bank_tools.py: $BANK_DATA_DIR, else <repo>/data, else ./data."""
+    here = Path(__file__).absolute().parent.parent  # repo root without resolving symlinks
+    candidates = [os.getenv("BANK_DATA_DIR"), config.ROOT / "data", here / "data", Path.cwd() / "data"]
+    tried = []
+    for c in candidates:
+        if not c:
+            continue
+        c = Path(c).expanduser()
+        tried.append(str(c))
+        if (c / "bank_tools.py").is_file():
+            return str(c.resolve())
+    raise SystemExit("bank_tools.py not found. Looked in:\n  " + "\n  ".join(tried) +
+                     "\nSet BANK_DATA_DIR=/path/to/folder/with/bank_tools.py in .env")
+
+
+DATA_DIR = _find_data_dir()
 sys.path.insert(0, DATA_DIR)  # bank_tools imports banking_schema from the same folder
 import bank_tools  # noqa: E402
 
