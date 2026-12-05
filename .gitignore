@@ -1,6 +1,5 @@
 cache/
 *.jsonl
-!predictions.jsonl
 .env
 .env.*
 !.env.example
@@ -13,4 +12,6 @@ results/
 predictions.jsonl
 *.metrics.jsonl
 *.jsonl.tmp
+*.checkpoint.json
+*.checkpoint.json.tmp
 .pytest_cache/

@@ -4,8 +4,9 @@ import pytest
 
 from scripts.run_evaluation import select_subset
 from scripts.run_inference import read_rows, run, write_rows
+from src.config import Settings
 from src.extractor import Extractor
-from src.llm import Metrics, parse_json
+from src.llm import DeepSeek, LLMError, Metrics, parse_json
 
 
 class FakeClient:
@@ -47,3 +48,31 @@ def test_subset_reproducible():
     assert subset == select_subset(rows)
     assert len({row["id"] for row in subset}) == 20
     assert {row["style"] for row in subset} == {row["style"] for row in rows}
+
+
+def test_litellm_transport_mock_and_retry(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+    import litellm
+
+    calls = []
+
+    def completion(**options):
+        calls.append(options)
+        content = "" if len(calls) == 1 else (
+            '{"status":"needs_clarification","fields":{"incident_type":"lost_card"},'
+            '"missing":["cin"],"reply":"Quel est votre CIN ?"}'
+        )
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content))],
+                               usage=SimpleNamespace(prompt_tokens=8, completion_tokens=3))
+
+    monkeypatch.setattr(litellm, "completion", completion)
+    model = Extractor(DeepSeek(Settings(api_key="artificial-key", api_base="https://example.invalid")))
+    result, metrics = model.extract(["J’ai perdu ma carte."], "2026-12-05")
+    assert result.fields.incident_type == "lost_card"
+    assert (metrics.attempts, metrics.prompt_tokens, metrics.completion_tokens) == (2, 16, 6)
+    assert calls[0]["api_base"] == "https://example.invalid"
+    assert calls[0]["extra_body"] == {"thinking": {"type": "disabled"}}
+    with pytest.raises(LLMError, match="missing"):
+        Extractor(DeepSeek(Settings())).extract(["J’ai perdu ma carte."], "2026-12-05")

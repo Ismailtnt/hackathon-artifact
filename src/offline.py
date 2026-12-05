@@ -7,11 +7,11 @@ from src.normalizers import DIGITS, HUNDREDS, amount, ascii_digits, dates_in, sp
 from src.validators import finalize
 
 INCIDENTS = {
-    "card_swallowed_atm": r"aval[ée]|retenue par|bla[3a]+t|mchat fl guich|بلع|تسرط|carte.*(?:coincée|gardée)",
-    "unrecognized_transaction": r"transaction non reconnue|(?:opération|paiement|transaction).*?(?:pas (?:effectu|fait|reconna)|inconnu|suspect)|khasm|خصم|اقتطاع",
-    "failed_transfer": r"(?:virement|virment|تحويل).{0,110}(?:ma wsal|ma wssel|pas (?:arrivé|reçu|abouti)|échou|bloqu|ما وصل|ما توصل)|virement manquant",
-    "stolen_card": r"(?:carte|portefeuille).*vol[ée]|vol[ée].*(?:carte|portefeuille)|tsr9|tsra9|سرق|كريساوني",
-    "lost_card": r"(?:perdu|égaré|perte).*(?:carte|bita9a)|(?:carte|carta).*?(?:perdue|disparu|introuvable)|di3at|day3at|da3at|dya3|day3|tlaft|ضاعت|ضيعت|تلفات",
+    "card_swallowed_atm": r"aval[ée]|retenue par|bla3|tsrtat|mchat fl guich|بلع|تسرط|مشات\s+(?:فالموزع|فالجيشي|فالgab)|carte.*(?:coincée|gardée)",
+    "failed_transfer": r"(?:vir?e?ment|تحويل).{0,135}(?:ma (?:wsal|wsach|wssel|twsal)|pas (?:arrivé|reçu|abouti)|non reçu|échou|bloqu|ما وصل|ما توصل)|virement manquant",
+    "unrecognized_transaction": r"transaction non reconnue|(?:opération|paiement|transaction|prélèvement|débit).*?(?:pas (?:effectu|fait|reconna)|inconnu|suspect)|khasm|خصم|اقتطاع|(?:عملية|أداء).*?ما درت(?:ها|وش)",
+    "stolen_card": r"(?:carte|portefeuille).*vol[ée]|vol[ée].*(?:carte|portefeuille)|tsr9|tsra9|sr9o|سرق|كريساوني|دوهالي",
+    "lost_card": r"(?:perdu|égaré|perte).*(?:carte|bita9a)|(?:carte|carta).*?(?:perdue|disparu|introuvable)|di[ay]?3at|day3at|da3at|dya3|day3|tlaft|ضاعت|ضيعت|تلفات",
 }
 CIN = r"(?<![\w+])(?:[A-Za-z][ \t]*){1,2}(?:[0-9][ \t]*){5,6}(?![ \t]*\d|\w)"
 PHONE = r"(?<!\w)(?:(?:\+|00)?212[ .-]*|0[ .-]*)[67](?:[ .-]*\d){8}(?!\d)"
