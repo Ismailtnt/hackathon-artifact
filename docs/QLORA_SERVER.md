@@ -36,3 +36,13 @@ Le budget est contrôlé à la fin d’une étape d’optimiseur. Fixer un budge
 En cas de manque de VRAM, relancer dans un nouveau dossier avec `--max-seq-length 768`, puis éventuellement `--max-seq-length 512 --drop-overlength`. Le pipeline compte et signale les exclusions et aucune réponse n’est tronquée. Le rapport local observait un maximum de 719 tokens. Si l’optimiseur 8-bit échoue pour une raison de compatibilité, utiliser `--optimizer adamw_torch`.
 
 La configuration cible PyTorch CUDA 12.6 sous Linux x86-64. Le diagnostic vérifie les signatures installées et effectue une opération NF4 sur le GPU. [TRL SFTTrainer 0.23.1](https://huggingface.co/docs/trl/v0.23.1/sft_trainer) · [BitsAndBytes 0.47.0](https://huggingface.co/docs/bitsandbytes/v0.47.0/installation)
+
+## Inférence et benchmark sur le serveur
+
+Après transfert du code applicatif, tester l’adaptateur sur un message artificiel, puis comparer les trois variantes sur les mêmes 20 cas.
+
+```bash
+export HF_HUB_OFFLINE=1
+uv run --locked --group gpu python -m scripts.test_llm --model-dir artifacts/qwen-base --adapter artifacts/qlora-final/adapter
+uv run --locked --group gpu python -m scripts.benchmark --modes base finetuned hybrid --model-dir artifacts/qwen-base --adapter artifacts/qlora-final/adapter --output-dir results/qlora
+```

@@ -1,20 +1,19 @@
 import argparse
 from dataclasses import asdict
+from pathlib import Path
 
-from src.config import Settings
-from src.extractor import Extractor
-from src.llm import DeepSeek
+from scripts.run_inference import make_extractor
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--allow-paid", action="store_true", required=True)
-    parser.parse_args()
-    result, metrics = Extractor(DeepSeek(Settings.from_env())).extract(
-        ["Bonjour, j’ai perdu ma carte hier."], "2026-12-05"
-    )
-    if result.fields.incident_type != "lost_card":
-        raise SystemExit("Unexpected incident on the synthetic smoke test.")
+    parser.add_argument("--model-dir", required=True, type=Path)
+    parser.add_argument("--adapter", type=Path)
+    args = parser.parse_args()
+    extractor = make_extractor("finetuned" if args.adapter else "base", args.model_dir, args.adapter)
+    result, metrics = extractor.extract(["Bonjour, j’ai perdu ma carte hier."], "2026-12-05")
+    if not metrics.valid_json or result.fields.incident_type != "lost_card":
+        raise SystemExit("Qwen did not return valid expected output for the synthetic smoke case.")
     print(result.model_dump_json())
     print(asdict(metrics))
 

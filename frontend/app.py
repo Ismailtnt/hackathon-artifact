@@ -1,15 +1,14 @@
 import html
 import re
+from os import environ
 from uuid import uuid4
 
 import streamlit as st
 
 from frontend.demo import scenarios
+from scripts.run_inference import make_extractor
 from src.agent.graph import build_graph, turn
-from src.config import Settings
-from src.extractor import Extractor
-from src.llm import DeepSeek
-from src.postprocessor import postprocess
+from src.llm import LLMError
 from src.tools.banking import Banking
 
 LABELS = {
@@ -45,15 +44,13 @@ def message_html(content):
     return f'<div class="chat-text" dir="{direction}">{html.escape(content)}</div>'
 
 
-def start(remote):
-    use_remote = bool(remote)
-    extractor = Extractor(DeepSeek(Settings.from_env()), postprocess) if use_remote else None
+def start(model_dir, adapter):
+    extractor = make_extractor("hybrid", model_dir, adapter) if model_dir or adapter else None
     st.session_state.graph = build_graph(extractor=extractor, bank=Banking())
     st.session_state.thread = uuid4().hex
     st.session_state.snapshot = {}
     st.session_state.demo_turns = []
     st.session_state.stage_history = []
-    st.session_state.remote = use_remote
 
 
 def submit(message):
@@ -76,21 +73,21 @@ st.markdown("""
 
 with st.sidebar:
     st.header("Session")
-    has_key = bool(Settings.from_env().api_key)
-    remote = st.checkbox("Autoriser les appels DeepSeek potentiellement payants", disabled=not has_key)
-    if remote:
-        licensed = st.checkbox("Endpoint autorisé pour les données saisies et les démonstrations")
-        remote = remote and licensed
-    if "graph" not in st.session_state or st.session_state.get("remote") != bool(remote):
-        start(remote)
-    st.caption("DeepSeek" if remote else "Extraction locale")
+    model_dir, adapter = environ.get("QWEN_MODEL_DIR"), environ.get("QWEN_ADAPTER_DIR")
+    if "graph" not in st.session_state:
+        try:
+            start(model_dir, adapter)
+        except (ValueError, LLMError) as error:
+            st.error(str(error))
+            st.stop()
+    st.caption("Qwen 2.5 · Adaptateur PEFT" if model_dir and adapter else "Mode de développement par règles")
     if st.button("Nouvelle conversation", use_container_width=True):
-        start(remote)
+        start(model_dir, adapter)
         st.rerun()
     demos = scenarios()
     selection = st.selectbox("Scénario de démonstration", list(demos))
     if st.button("Démarrer le scénario", use_container_width=True):
-        start(remote)
+        start(model_dir, adapter)
         st.session_state.demo_turns = list(demos[selection])
         submit(st.session_state.demo_turns.pop(0))
     if st.session_state.demo_turns and st.button("Envoyer le tour suivant", use_container_width=True):

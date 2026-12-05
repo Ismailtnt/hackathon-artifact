@@ -6,7 +6,7 @@ from scripts.run_evaluation import select_subset
 from scripts.run_inference import read_rows, run, write_rows
 from src.config import Settings
 from src.extractor import Extractor
-from src.llm import DeepSeek, LLMError, Metrics, parse_json
+from src.llm import LLMError, LocalLLM, Metrics, parse_json
 
 
 class FakeClient:
@@ -50,29 +50,34 @@ def test_subset_reproducible():
     assert {row["style"] for row in subset} == {row["style"] for row in rows}
 
 
-def test_litellm_transport_mock_and_retry(monkeypatch):
-    from types import SimpleNamespace
 
-    monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "True")
-    import litellm
+def test_local_adapter_identity_and_missing_artifacts(tmp_path):
+    from scripts.run_inference import make_extractor
 
-    calls = []
+    with pytest.raises(ValueError, match="explicit"):
+        make_extractor("hybrid", tmp_path)
+    adapter = tmp_path / "adapter"
+    adapter.mkdir()
+    (adapter / "adapter_config.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(LLMError, match="incomplete"):
+        LocalLLM(Settings(str(tmp_path), str(adapter)))
+    weights = adapter / "adapter_model.safetensors"
+    weights.write_bytes(b"first")
+    first = LocalLLM(Settings(str(tmp_path), str(adapter)))
+    weights.write_bytes(b"second")
+    second = LocalLLM(Settings(str(tmp_path), str(adapter)))
+    assert first.identity != second.identity
 
-    def completion(**options):
-        calls.append(options)
-        content = "" if len(calls) == 1 else (
-            '{"status":"needs_clarification","fields":{"incident_type":"lost_card"},'
-            '"missing":["cin"],"reply":"Quel est votre CIN ?"}'
-        )
-        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content))],
-                               usage=SimpleNamespace(prompt_tokens=8, completion_tokens=3))
 
-    monkeypatch.setattr(litellm, "completion", completion)
-    model = Extractor(DeepSeek(Settings(api_key="artificial-key", api_base="https://example.invalid")))
-    result, metrics = model.extract(["J’ai perdu ma carte."], "2026-12-05")
+def test_hybrid_invalid_json_fallback_is_measured():
+    from src.postprocessor import postprocess
+
+    class InvalidClient:
+        def generate(self, messages, validate):
+            return None, Metrics(12, valid_json=False)
+
+    result, metrics = Extractor(InvalidClient(), postprocess).extract(
+        ["J’ai perdu ma carte hier."], "2026-12-05"
+    )
     assert result.fields.incident_type == "lost_card"
-    assert (metrics.attempts, metrics.prompt_tokens, metrics.completion_tokens) == (2, 16, 6)
-    assert calls[0]["api_base"] == "https://example.invalid"
-    assert calls[0]["extra_body"] == {"thinking": {"type": "disabled"}}
-    with pytest.raises(LLMError, match="missing"):
-        Extractor(DeepSeek(Settings())).extract(["J’ai perdu ma carte."], "2026-12-05")
+    assert metrics.valid_json is False

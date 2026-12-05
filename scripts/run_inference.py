@@ -9,7 +9,7 @@ from pathlib import Path
 
 from src.config import Settings
 from src.extractor import Extractor
-from src.llm import DeepSeek, LLMError
+from src.llm import LLMError, LocalLLM
 from src.prompts import ROOT
 from src.schemas import Declaration, InputRow
 
@@ -38,8 +38,9 @@ def by_id(rows):
 def checkpoint_signature(examples, extractor, run_id):
     digest = sha256()
     settings = getattr(getattr(extractor, "client", None), "settings", None)
-    config = {key: value for key, value in asdict(settings).items() if key != "api_key"} if settings else {}
-    payload = [run_id, type(extractor).__name__, config, [item.model_dump() for item in examples]]
+    config = asdict(settings) if settings else {}
+    identity = getattr(getattr(extractor, "client", None), "identity", None)
+    payload = [run_id, type(extractor).__name__, config, identity, [item.model_dump() for item in examples]]
     digest.update(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8"))
     for path in sorted((ROOT / "src").rglob("*.py")):
         digest.update(path.relative_to(ROOT).as_posix().encode("utf-8"))
@@ -47,9 +48,11 @@ def checkpoint_signature(examples, extractor, run_id):
     return digest.hexdigest()
 
 
-def run(source, output, extractor, workers=1, resume=True, run_id=None):
+def run(source, output, extractor, workers=1, resume=True, run_id=None, batch_size=1):
     if not 1 <= workers <= 16:
         raise ValueError("Concurrency must be between 1 and 16.")
+    if not 1 <= batch_size <= 8 or (batch_size > 1 and not hasattr(extractor, "extract_batch")):
+        raise ValueError("GPU batch size must be between 1 and 8; the rules mode uses batches of one.")
     source, output = Path(source), Path(output)
     metrics_path = output.with_suffix(".metrics.jsonl")
     checkpoint = output.with_suffix(".checkpoint.json")
@@ -83,53 +86,78 @@ def run(source, output, extractor, workers=1, resume=True, run_id=None):
     def predict(example):
         try:
             result, stats = extractor.extract(example.user_turns, example.today)
-        except LLMError:
+        except LLMError as error:
+            print(str(error))
             return example.id, None, None
         return example.id, result, stats
 
-    pending = [example for example in examples if example.id not in predictions]
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        for identifier, result, stats in pool.map(predict, pending):
-            if result is None:
-                continue
+    def save(identifier, result, stats):
+        if result is not None:
             metrics[identifier] = {"id": identifier, **asdict(stats)}
             write_rows(metrics_path, metrics.values())
             predictions[identifier] = {"id": identifier, **result.model_dump()}
             write_rows(output, predictions.values())
+
+    pending = [example for example in examples if example.id not in predictions]
+    if batch_size > 1:
+        for offset in range(0, len(pending), batch_size):
+            chunk = pending[offset:offset + batch_size]
+            try:
+                outcomes = extractor.extract_batch([(row.user_turns, row.today) for row in chunk])
+            except LLMError as error:
+                print(str(error))
+                break
+            for row, outcome in zip(chunk, outcomes):
+                if outcome is not None:
+                    save(row.id, *outcome)
+    elif workers == 1:
+        for example in pending:
+            save(*predict(example))
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for outcome in pool.map(predict, pending):
+                save(*outcome)
     return len(predictions), len(examples)
 
 
-def make_extractor(mode):
+MODES = ("base", "finetuned", "hybrid", "offline")
+
+
+def make_extractor(mode, model_dir=None, adapter=None, max_new_tokens=384):
     if mode == "offline":
         from src.offline import OfflineExtractor
         return OfflineExtractor()
-    client = DeepSeek(Settings.from_env())
-    if mode == "baseline":
-        return Extractor(client)
-    from src.postprocessor import postprocess
+    if not model_dir:
+        raise ValueError("Supply --model-dir for local Qwen inference.")
+    if mode not in MODES or (mode != "base" and not adapter):
+        raise ValueError("The fine-tuned mode requires an explicit --adapter.")
+    client = LocalLLM(Settings(str(model_dir), str(adapter) if mode != "base" else None, max_new_tokens))
     if mode == "hybrid":
+        from src.postprocessor import postprocess
         return Extractor(client, postprocess)
-    from src.retriever import Retriever
-    return Extractor(client, postprocess, Retriever())
+    return Extractor(client)
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--output", type=Path, default=Path("predictions.jsonl"))
-    parser.add_argument("--mode", choices=("baseline", "hybrid", "tfidf", "offline"),
-                        default="baseline")
+    parser.add_argument("--mode", choices=MODES, default="hybrid")
     parser.add_argument("--workers", type=int, default=1)
-    parser.add_argument("--allow-paid", action="store_true")
-    parser.add_argument("--allow-official-data", action="store_true")
+    parser.add_argument("--model-dir", type=Path)
+    parser.add_argument("--adapter", type=Path)
+    parser.add_argument("--batch-size", type=int, default=1)
+    parser.add_argument("--max-new-tokens", type=int, default=384)
     parser.add_argument("--fresh", action="store_true")
     args = parser.parse_args()
-    if args.mode != "offline" and not (args.allow_paid and args.allow_official_data):
-        parser.error("Confirm paid calls and organizer authorization for this endpoint.")
-    if args.mode != "offline" and not Settings.from_env().api_key:
-        parser.error("DeepSeek API key is missing.")
-    complete, total = run(args.input, args.output, make_extractor(args.mode),
-                          args.workers, not args.fresh, args.mode)
+    if args.mode != "offline" and args.workers != 1:
+        parser.error("Use --batch-size for GPU inference, with one worker.")
+    try:
+        extractor = make_extractor(args.mode, args.model_dir, args.adapter, args.max_new_tokens)
+        complete, total = run(args.input, args.output, extractor, args.workers,
+                              not args.fresh, args.mode, args.batch_size)
+    except (ValueError, LLMError) as error:
+        parser.error(str(error))
     print(f"Predictions saved: {complete}/{total}")
     return int(complete != total)
 
