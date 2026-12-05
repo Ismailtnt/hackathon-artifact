@@ -9,3 +9,8 @@ cache/
 __pycache__/
 !data/*.jsonl
 actions_log.jsonl
+results/
+predictions.jsonl
+*.metrics.jsonl
+*.jsonl.tmp
+.pytest_cache/

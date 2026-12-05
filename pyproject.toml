@@ -1,0 +1,21 @@
+[project]
+name = "darija-banking-agent"
+version = "0.1.0"
+requires-python = ">=3.10,<3.12"
+dependencies = [
+    "langgraph>=0.6,<2",
+    "litellm>=1.75,<2",
+    "pandas>=2,<4",
+    "numpy>=1.26,<3",
+    "pydantic>=2,<3",
+    "python-dotenv>=1,<2",
+    "scikit-learn>=1.5,<2",
+    "streamlit>=1.40,<2",
+]
+
+[dependency-groups]
+dev = ["pytest>=8,<10"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
