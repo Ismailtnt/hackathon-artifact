@@ -9,6 +9,10 @@ __pycache__/
 !data/*.jsonl
 actions_log.jsonl
 results/
+artifacts/
+*.safetensors
+*.pt
+*.pth
 predictions.jsonl
 *.metrics.jsonl
 *.jsonl.tmp
