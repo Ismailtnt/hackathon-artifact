@@ -1,6 +1,6 @@
-data
 cache/
 *.jsonl
 !predictions.jsonl
 .env
 __pycache__/
+!data/*.jsonl
