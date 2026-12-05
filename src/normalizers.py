@@ -24,13 +24,21 @@ WEEKDAYS = (
     "dimanche l7ed l7d 7ed الحد الأحد",
 )
 MONTHS = ("janvier février mars avril mai juin juillet août septembre octobre novembre décembre").split()
+ARABIC_MONTHS = ("يناير فبراير مارس أبريل ماي يونيو يوليوز غشت شتنبر أكتوبر نونبر دجنبر").split()
 HUNDREDS = {
     "mia": 100, "mya": 100, "مية": 100, "miya": 100, "mitin": 200, "mitayn": 200,
-    "ميتين": 200, "مئتين": 200, "tlatmya": 300, "تلاتمية": 300, "ثلاثمية": 300,
+    "ميتين": 200, "مئتين": 200, "tlatmya": 300, "تلاتمية": 300, "ثلتمية": 300,
+    "تلتمية": 300, "ثلاثمية": 300,
     "rb3mya": 400, "reb3mya": 400, "ربعمية": 400, "khamsmya": 500, "خمسمية": 500,
     "setmya": 600, "settmya": 600, "ستمية": 600, "seb3mya": 700, "سبعمية": 700,
     "tmenmya": 800, "تمنمية": 800, "tes3mya": 900, "تسعمية": 900,
 }
+TENS = dict(zip(
+    ("عشرين", "ثلاثين", "أربعين", "خمسين", "ستين", "سبعين", "ثمانين", "تسعين"),
+    range(20, 100, 10),
+))
+TENS.update({"3chrin": 20, "tlathin": 30, "rb3in": 40, "khamsin": 50,
+             "sttin": 60, "seb3in": 70, "tmenin": 80, "tes3in": 90})
 
 
 def ascii_digits(text):
@@ -64,6 +72,8 @@ def amount(text):
             group += int(DIGITS[token])
         elif token in HUNDREDS:
             group += HUNDREDS[token]
+        elif token in TENS:
+            group += TENS[token]
         elif token in {"cent", "cents"}:
             group = (group or 1) * 100
         elif token in {"alf", "alaf", "آلاف", "الاف", "ألف", "الف", "mille"}:
@@ -99,13 +109,15 @@ def dates_in(text, today):
     for match in re.finditer(r"\b(?:" + "|".join(weekday_aliases) + r")\b", text):
         weekday = weekday_aliases[match[0]]
         add(match, now - timedelta(days=(now.weekday() - weekday) % 7 or 7))
-    bare_months = ["".join(c for c in unicodedata.normalize("NFD", m) if not unicodedata.combining(c))
-                   for m in MONTHS]
-    month_number = {name: i + 1 for i, name in enumerate(bare_months)}
+    month_number = {
+        "".join(c for c in unicodedata.normalize("NFD", name) if not unicodedata.combining(c)): i + 1
+        for names in (MONTHS, ARABIC_MONTHS) for i, name in enumerate(names)
+    }
+    month_number.update({"يوليو": 7, "اغسطس": 8, "سبتمبر": 9, "نوفمبر": 11, "ديسمبر": 12})
     for regex, kind in (
         (r"\b(\d{4})-(\d{2})-(\d{2})\b", "iso"),
         (r"(?<![\d/])(\d{1,2})/(\d{1,2})(?:/(\d{4}))?(?![\d/])", "slash"),
-        (r"\b(\d{1,2})\s+(" + "|".join(bare_months) + r")(?:\s+(\d{4}))?\b", "month"),
+        (r"\b(\d{1,2})\s+(" + "|".join(month_number) + r")(?:\s+(\d{4}))?\b", "month"),
     ):
         for match in re.finditer(regex, accentless):
             try:

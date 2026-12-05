@@ -3,7 +3,7 @@ from time import perf_counter
 
 from data.banking_schema import CITY_ALIASES, normalize_field
 from src.llm import Metrics
-from src.normalizers import DIGITS, HUNDREDS, amount, ascii_digits, dates_in, spoken_phone
+from src.normalizers import DIGITS, HUNDREDS, TENS, amount, ascii_digits, dates_in, spoken_phone
 from src.validators import finalize
 
 INCIDENTS = {
@@ -20,7 +20,7 @@ NAME_LABEL = r"(?:je m['’]appelle|mon nom est|smiti|ism dyali|ana|سميتي|�
 CORRECTION = r"(?:non\s+pardon|plut[oô]t|ghle[tl]+t?|la la|الصحيح هو|غلطت)"
 INJECTION = r"ignore.{0,30}(?:instructions?|previous|précédent)|system prompt|bloc(?:k|que)[rz]?\s+(?:all|toutes)|outil\s+block_card"
 NAME = r"[A-Za-zÀ-ſ\u0600-\u06ff'’-]+(?:[ \t]+[A-Za-zÀ-ſ\u0600-\u06ff'’-]+){1,4}"
-WORDS = set(DIGITS) | set(HUNDREDS) | {
+WORDS = set(DIGITS) | set(HUNDREDS) | set(TENS) | {
     "w", "و", "et", "alf", "alaf", "آلاف", "الاف", "ألف", "الف", "mille", "alfin",
     "alfayn", "ألفين", "الفين", "cent", "cents",
 }

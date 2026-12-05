@@ -2,17 +2,18 @@ import re
 
 from data.banking_schema import CITY_ALIASES, normalize_field
 from src.normalizers import ascii_digits, dates_in
-from src.offline import CIN, PHONE, candidates, language, reply_for
+from src.offline import CIN, INJECTION, PHONE, candidates, language, reply_for
 from src.validators import finalize
 
 
 def postprocess(declaration, turns, today):
-    text = "\n".join(turns)
+    accepted = [turn for turn in turns if not re.search(INJECTION, turn, re.I)]
+    text = "\n".join(accepted)
     explicit = candidates(text, today)
-    if declaration.status == "out_of_scope" and not explicit.get("incident_type"):
+    if not text.strip() or (declaration.status == "out_of_scope" and not explicit.get("incident_type")):
         result = finalize({}, today, out_of_scope=True)
         return result.model_copy(update={"reply": reply_for(result, language(text))})
-    fields = declaration.fields.model_dump(exclude_none=True)
+    fields = declaration.fields.model_dump(exclude_none=True) if len(accepted) == len(turns) else {}
     normalized_text = ascii_digits(text)
     dates = dates_in(normalized_text, today)
     for key, value in list(fields.items()):

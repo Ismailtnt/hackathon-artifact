@@ -10,4 +10,6 @@ def test_dates_and_numbers():
     assert amount("250,50") == 250.50
     assert amount("alf w khamsmya") == 1500
     assert amount("سبع آلاف و ميتين") == 7200
+    assert amount("سبع آلاف و تلتمية و خمسين") == 7350
+    assert dates_in("كانت نهار 4 مارس", "2026-12-05") == ["2026-03-04"]
     assert spoken_phone("sifr setta jouj reb3a tlata tmenya tes3a seb3a khamsa wa7d") == "0624389751"
