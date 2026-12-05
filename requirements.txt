@@ -1,2 +1,4 @@
 openai
 python-dotenv
+chromadb>=1.5,<2
+sentence-transformers>=3,<6

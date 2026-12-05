@@ -31,7 +31,21 @@ def new_conversation(today=None):
     return [{"role": "system", "content": system_prompt(today)}]
 
 
-def respond(llm, history, user_message):
-    """Add the user's message, let the LLM call tools, return (answer, updated history)."""
+def respond(llm, history, user_message, retriever=None, k=3):
+    """Add the user's message, let the LLM call tools, return (answer, updated history).
+
+    If a retriever is given, a similarity search runs on every message: the K closest train
+    examples are shown to the model for this turn only (not kept in history, to save tokens).
+    The search uses everything the customer said so far, so a bare follow-up like "BJ482910"
+    still retrieves examples about the right incident.
+    """
     history = history + [{"role": "user", "content": user_message}]
-    return llm.chat_tools(history, tools.TOOLS, tools.FUNCTIONS)
+    if retriever is None:
+        return llm.chat_tools(history, tools.TOOLS, tools.FUNCTIONS)
+    said = "\n".join(m["content"] for m in history if m["role"] == "user")
+    examples = {"role": "system", "content": retriever.examples_block(said, k=k)}
+    pos = len(history) - 1
+    answer, out = llm.chat_tools(history[:pos] + [examples] + history[pos:],
+                                 tools.TOOLS, tools.FUNCTIONS)
+    del out[pos]  # chat_tools only appends, so the examples message is still at pos
+    return answer, out
