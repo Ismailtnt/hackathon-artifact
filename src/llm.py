@@ -1,4 +1,5 @@
-"""LLMController: one OpenAI-compatible client (DeepSeek) with retries, JSON mode and disk cache."""
+"""LLMController: one OpenAI-compatible client (DeepSeek) with retries, JSON mode, disk cache
+and a tool-calling loop."""
 import hashlib
 import json
 import random
@@ -136,3 +137,60 @@ class LLMController:
 
         # network/rate-limit retries happen inside chat(); here we retry only bad JSON
         return self._with_retries(attempt, retry_on=(ValueError,))
+
+    # ---- tool calling --------------------------------------------------------
+    def _call_tools(self, messages, tools, temperature, max_tokens, tool_choice="auto"):
+        resp = self.client.chat.completions.create(
+            model=self.model, messages=messages, tools=tools, tool_choice=tool_choice,
+            temperature=temperature, max_tokens=max_tokens)
+        self._log_usage(resp.usage)
+        return resp.choices[0].message
+
+    def _run_tool(self, call, functions):
+        name = call.function.name
+        try:
+            args = json.loads(call.function.arguments or "{}")
+        except ValueError:
+            result = {"error": "arguments are not valid JSON"}
+        else:
+            fn = functions.get(name)
+            if fn is None:
+                result = {"error": f"unknown tool {name!r}"}
+            else:
+                try:
+                    result = fn(**args)
+                except Exception as e:  # a bad call must not kill the conversation
+                    result = {"error": f"{type(e).__name__}: {e}"}
+        if self.verbose:
+            with self._lock:
+                print(f"[tool] {name}({call.function.arguments}) -> "
+                      f"{json.dumps(result, ensure_ascii=False)}", file=sys.stderr)
+        return result
+
+    def chat_tools(self, messages, tools, functions, max_steps=8, temperature=0, max_tokens=800):
+        """Let the model call tools until it gives a text answer.
+
+        tools:     OpenAI-format specs [{"type": "function", "function": {...}}]
+        functions: {name: callable(**args) -> JSON-serialisable result}
+        Returns (answer, messages); messages is the input plus the assistant tool calls,
+        tool results and final answer, so it can be reused as history for the next turn.
+        No disk cache here: tools have side effects (blocking a card, opening a ticket).
+        """
+        messages = [dict(m) for m in messages]
+        for step in range(max_steps + 1):
+            # after max_steps tool rounds, force a text answer
+            choice = "auto" if step < max_steps else "none"
+            msg = self._with_retries(
+                lambda: self._call_tools(messages, tools, temperature, max_tokens, choice))
+            if not msg.tool_calls:
+                answer = msg.content or ""
+                messages.append({"role": "assistant", "content": answer})
+                return answer, messages
+            messages.append({"role": "assistant", "content": msg.content or "", "tool_calls": [
+                {"id": c.id, "type": "function",
+                 "function": {"name": c.function.name, "arguments": c.function.arguments}}
+                for c in msg.tool_calls]})
+            for c in msg.tool_calls:
+                result = self._run_tool(c, functions)
+                messages.append({"role": "tool", "tool_call_id": c.id,
+                                 "content": json.dumps(result, ensure_ascii=False)})
