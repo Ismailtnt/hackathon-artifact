@@ -1,8 +1,6 @@
-# Installation locale · Windows et Linux
+# Installation Windows et Linux
 
-Prérequis : uv et Python 3.10 ou 3.11. Lancer les commandes à la racine du dépôt.
-
-## Windows · PowerShell
+## Développement Windows
 
 ```powershell
 uv sync --locked --python 3.11
@@ -10,30 +8,25 @@ uv run --locked pytest -q
 uv run --locked python -m streamlit run frontend/app.py --server.address 127.0.0.1 --browser.gatherUsageStats false
 ```
 
-Pour configurer DeepSeek après autorisation, copier le modèle d’environnement si le fichier local est absent.
+Le groupe `tokenizer` permet de tester le tokenizer officiel sans télécharger les poids Qwen.
 
 ```powershell
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+uv sync --locked --python 3.11 --group tokenizer
+uv run --locked --group tokenizer python -m scripts.download_model --tokenizer-only --output cache/qwen-tokenizer
+uv run --locked --group tokenizer pytest -q
 ```
 
-## Linux · shell
+## Entraînement et démonstration Linux
 
-```sh
-uv sync --locked --python 3.11
-uv run --locked pytest -q
-uv run --locked python -m streamlit run frontend/app.py --server.address 127.0.0.1 --browser.gatherUsageStats false
+Le [guide Artefact](QLORA_SERVER.md) contient les commandes de transfert, d’installation CUDA, de smoke test, d’entraînement et d’évaluation.
+
+```bash
+export HF_HUB_OFFLINE=1
+export QWEN_MODEL_DIR="$PWD/artifacts/qwen-base"
+export QWEN_ADAPTER_DIR="$PWD/artifacts/qlora-final/adapter"
+uv run --locked --group gpu python -m streamlit run frontend/app.py --server.address 127.0.0.1 --browser.gatherUsageStats false
 ```
 
-```sh
-test -f .env || cp .env.example .env
-```
+Depuis Windows, si le serveur Streamlit reste sur sa boucle locale, ouvrir un tunnel `ssh -L 8501:127.0.0.1:8501 UTILISATEUR@HOTE` puis accéder à `http://127.0.0.1:8501`.
 
-La démo hors ligne fonctionne sans clé. Pour DeepSeek, renseigner `DEEPSEEK_API_KEY`, `LITELLM_MODEL` et `DEEPSEEK_API_BASE` si les organisateurs fournissent une URL dédiée. `LLM_TIMEOUT`, `LLM_RETRIES`, `LLM_TEMPERATURE`, `LLM_MAX_TOKENS` et `LLM_DISABLE_THINKING` règlent le transport et la génération. Régler `LLM_DISABLE_THINKING=false` pour un endpoint qui refuse le paramètre de pensée. [Mode de pensée DeepSeek](https://api-docs.deepseek.com/guides/thinking_mode/) · [Fournisseur DeepSeek dans LiteLLM](https://docs.litellm.ai/docs/providers/deepseek)
-
-Une fois la clé et les autorisations disponibles, vérifier d’abord le transport sur le cas artificiel.
-
-```sh
-uv run --locked python -m scripts.test_llm --allow-paid
-```
-
-Les benchmarks avec données officielles demandent en plus `--allow-official-data`. Les résultats, clés et journaux restent locaux. L’interface utilise directement Python et écoute sur la boucle locale dans ces commandes.
+Les secrets, environnements virtuels, caches, poids, journaux et résultats sont ignorés par Git. Le transfert par archive utilise une liste de chemins suivis et s’appuie sur les données déjà déposées par Artefact.

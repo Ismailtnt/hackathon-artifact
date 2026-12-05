@@ -1,22 +1,24 @@
 # Évaluation
 
-Les mesures proviennent de l’évaluateur fourni dans `data/evaluate.py`. Le sous-ensemble de 20 cas utilise la graine 42 et favorise la couverture des styles, statuts, incidents et cas difficiles. Les réponses de référence servent à sélectionner et noter les cas. Seuls `today` et `user_turns` alimentent l’extracteur évalué.
+Le benchmark utilise l’évaluateur officiel `data/evaluate.py`. Les 20 cas sont sélectionnés à partir de `dev` avec la graine 42 et couvrent langues, statuts, incidents et cas difficiles. Le prompt reçoit seulement la date de référence et les tours utilisateur.
 
-| Version mesurée | Cas | Score /100 | Champs exacts | Hallucinations | Statut exact | F1 manquants | Exact match | Médiane / p95 extraction |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Hors ligne initiale | 20 | 72,40 | 62,04 % | 0,00 % | 65,00 % | 73,68 % | 45,00 % | 0,63 / 1,89 ms |
-| Hors ligne initiale | 250 | 74,51 | 67,48 % | 0,00 % | 64,00 % | 72,73 % | 55,20 % | 0,65 / 1,11 ms |
-| Hors ligne finale | 20 | 83,91 | 86,11 % | 0,00 % | 75,00 % | 69,57 % | 55,00 % | 0,48 / 1,36 ms |
-| Hors ligne finale | 250 | 87,03 | 87,74 % | 0,00 % | 79,20 % | 78,32 % | 68,40 % | 0,62 / 1,22 ms |
-
-La latence mesure l’extraction locale. Sur l’ensemble des 250 cas, l’exactitude des champs est de 95,0 % en arabe, 64,9 % en arabizi et 97,9 % en français. Les montants ont l’exactitude la plus basse parmi les champs (66 %). L’exact match des cas à montants en toutes lettres est de 14,3 % et celui des dates absolues de 37,0 %. Sur 20 cas, la hausse de précision des champs s’accompagne d’une baisse du F1 des champs manquants. Le taux d’hallucination de 0 % est une mesure sur ces échantillons.
-
-Les résultats initiaux sont sous `results/offline/`. Les résultats finaux sont sous `results/final/offline/`. Les fichiers `.analysis.json` contiennent les mesures par champ et par langue. Ces répertoires sont ignorés par Git.
-
-```sh
-uv run --locked python -m scripts.benchmark --output-dir results/final
-uv run --locked python -m scripts.benchmark --full --output-dir results/final
-uv run --locked python -m scripts.analyze_errors --gold data/dev.jsonl --predictions results/final/offline/dev250.jsonl
+```bash
+export HF_HUB_OFFLINE=1
+uv run --locked --group gpu python -m scripts.benchmark --modes base finetuned hybrid --model-dir artifacts/qwen-base --adapter artifacts/qlora-final/adapter --output-dir results/qlora
+uv run --locked --group gpu python -m scripts.benchmark --modes hybrid --full --model-dir artifacts/qwen-base --adapter artifacts/qlora-final/adapter --output-dir results/qlora
 ```
 
-V0 (DeepSeek zero-shot), V1 (DeepSeek hybride) et V2 (TF-IDF + hybride) attendent l’autorisation d’appel payant et la confirmation que l’endpoint peut recevoir les données officielles. Le test de transport automatisé simule la réponse du fournisseur au point d’appel LiteLLM. E5 et le retrieval combiné restent non évalués. Le test caché reste à fournir.
+| Variante | 20 cas dev | 250 cas dev |
+| --- | --- | --- |
+| Qwen base | En attente du GPU | En attente du GPU |
+| Qwen avec adaptateur | En attente de l’adaptateur | En attente de l’adaptateur |
+| Qwen avec adaptateur et validation hybride | En attente de l’adaptateur | En attente de l’adaptateur |
+
+| Contrôle par règles | Cas dev | Score | Champs exacts | Hallucinations | Statut exact | F1 manquants |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Avant le passage QLoRA | 250 | 87,03 | 87,74 % | 0 % | 79,20 % | 78,32 % |
+| Après mise à jour des règles | 250 | 91,43 | 89,70 % | 0 % | 87,60 % | 89,60 % |
+
+Les rapports de contrôle sont sous `results/qlora/final-control/`. La mesure locale de la dernière version est de 0,75 ms en médiane et de 1,25 ms au p95. Les scores QLoRA seront produits par l’exécution serveur. Le test caché est évalué une fois fourni.
+
+Le fichier `training_report.json` de l’entraînement consigne les paramètres entraînables, le nombre d’exemples, les étapes, le temps, la mémoire, l’adaptateur et l’historique de loss. La vue technique de Streamlit affiche la courbe lorsque ce rapport correspond à l’adaptateur chargé. `scripts.analyze_errors` calcule les erreurs par champ et par style ainsi que les latences à partir des métriques locales.

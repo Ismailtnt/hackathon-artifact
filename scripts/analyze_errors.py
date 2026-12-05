@@ -30,11 +30,14 @@ def analyze(gold, predictions, metrics):
     table["accuracy"] = table.correct / table.total.replace(0, float("nan"))
     latency = pd.Series([row["latency_ms"] for row in metrics if row["id"] in gold], dtype=float)
     attempts = pd.Series([row["attempts"] for row in metrics if row["id"] in gold], dtype=int)
+    generations = [row for row in metrics if row["id"] in gold and row.get("prompt_tokens") is not None]
     return {
         "by_field_and_style": json.loads(table.to_json(orient="index")),
         "latency_ms": {"n": int(len(latency)), "median": float(latency.median()) if len(latency) else None,
                        "p95": float(latency.quantile(0.95)) if len(latency) else None},
         "attempts": int(attempts.sum()),
+        "model_generations": len(generations),
+        "invalid_model_json": sum(not row.get("valid_json", True) for row in generations),
     }
 
 

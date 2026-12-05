@@ -1,22 +1,30 @@
-# Rapport final · 5 décembre 2026
+# Rapport final · Adaptation QLoRA
 
-Le niveau 1 obtient **87,03/100 sur 250 cas** avec l’extracteur local. Les niveaux 2 et 3 ont été exercés de bout en bout sur la banque simulée. Les sept scénarios intégrés passent et le serveur Streamlit a répondu HTTP 200 sur son endpoint de contrôle local.
+Le code d’entraînement, d’inférence et de démonstration est prêt pour Linux Artefact. La validation sur Tesla T4 et les scores Qwen restent en attente de l’exécution serveur.
+
+## Mesures locales
 
 | Contrôle | Résultat |
 | --- | --- |
-| Tests Python 3.11 | 22 réussis en 13,80 s |
-| Tests Python 3.10.22 | 22 réussis en 11,30 s |
-| Fichier de soumission de contrôle | 250 lignes conformes pour les 250 identifiants dev |
-| Index few-shot | 2 500 exemples train, 44 435 caractéristiques |
-| DeepSeek réel et comparaison V0–V2 | Clé détectée localement. En attente d’autorisation d’appel payant et d’autorisation de transmettre les données officielles |
-| Test caché | Jeu de données non fourni |
+| Conversations train valides | 2 500 avec les rôles system, user et assistant |
+| Langues train | 1 264 arabe, 604 arabizi, 632 français |
+| Statuts train | 1 470 complets, 948 à clarifier, 82 hors périmètre |
+| Longueur avec le tokenizer officiel | 539 à 719 tokens, p95 de 682, aucune exclusion à 1 024 |
+| Masquage de la loss | Exactitude de la réponse assistant testée sur les 2 500 conversations |
+| Smoke API CPU | Étape TRL et sauvegarde/rechargement PEFT sur un petit Qwen synthétique, modification des logits confirmée |
+| Tests du projet | 30 réussis sous Python 3.11 et Python 3.10 |
+| Contrôle par règles sur dev | 91,43/100 sur 250 cas, 250 prédictions contrôlées |
 
-Le transport DeepSeek a été testé avec une réponse simulée et une reprise après réponse vide. La stratégie locale a été améliorée à partir du vocabulaire des incidents observé sur `train`. Le suivi par sprint détaille les critères locaux et ceux qui restent en attente.
+Les mesures du mode par règles servent au contrôle de régression. L’arabizi (65,1 % d’exactitude des champs) et les montants (71 % toutes langues confondues) restent les cas les plus difficiles dans ce mode.
 
-Le plus grand écart par langue concerne l’arabizi. Les montants exprimés en toutes lettres et les dates absolues restent des cas difficiles. L’état conversationnel et l’idempotence vivent dans le processus local. La simulation n’est pas un service bancaire de production.
+## Hyperparamètres du run serveur
 
+Qwen2.5-3B-Instruct est chargé en 4 bits NF4 avec double quantification, calcul FP16 et BF16 désactivé. LoRA utilise (r=16), alpha 32 et dropout 0,05. Le taux d’apprentissage est de 0,0002, le batch de 1, l’accumulation de 8 et la longueur maximale de 1 024 tokens. Le gradient checkpointing est activé. L’optimiseur initial est paged AdamW 8-bit, la graine est 42 et la sauvegarde intervient toutes les 25 étapes. Le smoke utilise une accumulation réduite à deux micro-batches.
+
+La durée du fine-tuning 3B, la mémoire T4, le nombre réel de paramètres entraînables, les exemples effectivement utilisés, la loss, le checkpoint retenu et les scores avant/après seront renseignés à partir de `training_report.json` et des rapports du benchmark. Le smoke CPU n’entraîne pas les poids publics Qwen.
+
+- [Transfert, entraînement et benchmark Artefact](QLORA_SERVER.md)
 - [Architecture](ARCHITECTURE.md)
-- [Scores et reproductibilité](EVALUATION.md)
+- [Mesures et reproductibilité](EVALUATION.md)
 - [Démonstration](DEMO_SCENARIOS.md)
-- [Installation Windows et Linux](DEPLOYMENT.md)
 - [Suivi des sprints](SPRINTS.md)

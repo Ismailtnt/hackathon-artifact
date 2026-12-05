@@ -1,37 +1,30 @@
 # Architecture
 
-## Niveau 1 · Extraction
+## Entraînement
 
 ```mermaid
 flowchart LR
-    A["JSONL · id, today, user_turns"] --> B{"Mode"}
-    B --> C["Extraction locale"]
-    B --> D["LiteLLM → endpoint DeepSeek"]
-    T["Train uniquement · TF-IDF"] --> D
-    D --> E["JSON et schéma Pydantic"]
-    E --> F["Validation et contrôle de provenance"]
-    C --> F
-    F --> G["Prédictions JSONL et métriques locales"]
+    A["train.jsonl"] --> B["Sélection stratifiée"]
+    B --> C["Chat template officiel Qwen"]
+    C --> D["Labels masqués sur system, user et padding"]
+    D --> E["TRL SFTTrainer · Qwen 3B NF4 + LoRA"]
+    E --> F["Adaptateur PEFT et rapport"]
 ```
 
-Le mode baseline utilise le prompt officiel et la validation du contrat JSON. Les modes hybrid et tfidf appliquent ensuite la normalisation et les contrôles de provenance. Le mode tfidf ajoute trois démonstrations au maximum par défaut, avec leur propre date de référence. Le mode offline utilise des expressions régulières, les alias officiels et des règles calendaires. La configuration par défaut de la démo utilise ce dernier mode.
+Chaque exemple conserve ses messages et sa date de référence. Le préfixe du prompt est vérifié token par token. Le collateur préserve les labels, et la loss porte sur la réponse assistant et son token EOS. `dev` est réservé à l’évaluation des variantes de modèles.
 
-Le point de reprise identifie les entrées, la configuration du mode et le code. Les prédictions et les métriques sont écrites dans des fichiers distincts. Seules les lignes réussies sont reprises. La vérification de soumission contrôle la cardinalité, les identifiants et le contrat métier.
+## Niveau 1 · Inférence
+
+Transformers charge les poids locaux en NF4. PEFT active l’adaptateur demandé et le runtime vérifie sa présence. La génération est déterministe. L’inférence par lot est optionnelle et se subdivise en cas de pression mémoire. Les métriques séparent le temps de génération, les tokens et la validité du JSON.
+
+Les modes base et finetuned permettent une comparaison directe. Le mode hybrid applique les règles officielles, les normalisations et des contrôles de provenance. Si une génération locale a eu lieu mais que son JSON est invalide, le mode hybride produit une extraction par règles et marque la génération invalide dans les métriques. Le mode de développement hors ligne exécute directement ces règles.
+
+Le point de reprise identifie les entrées, le code, les poids sélectionnés et l’empreinte de l’adaptateur. Les prédictions et les métriques sont écrites séparément. Le batch n’appelle aucun outil bancaire.
 
 ## Niveaux 2 et 3 · Conversation et actions
 
-```mermaid
-flowchart LR
-    A["Chat Streamlit"] --> B["Préparer le tour"]
-    B --> C["Extraire, valider et fusionner"]
-    C -->|Incident recevable| D["Politique bancaire Python"]
-    C -->|Autre route| E["Réponse"]
-    D --> E
-    E --> A
-```
+Un seul StateGraph garde l’état par identifiant de conversation. Le modèle reçoit des messages récents et les remplacements sont contrôlés à partir du tour courant. Les réponses et questions respectent le style du client. Les instructions injectées sont écartées des routes d’action.
 
-Un seul StateGraph garde l’état par identifiant de conversation. Les corrections explicites remplacent les valeurs précédentes. La logique de fusion conserve les valeurs valides déjà renseignées et choisit la première clarification requise.
+Python vérifie le CIN, le nom ou le téléphone et l’appartenance de la carte. Les valeurs qui déclenchent les actions doivent être soutenues par les messages du client. Le blocage urgent peut précéder les autres champs. Deux échecs de vérification déclenchent le transfert à un conseiller. Un dossier complet vérifié donne lieu à un ticket et un montant supérieur à 10 000 DH à une escalade supplémentaire.
 
-La politique Python vérifie le CIN par l’outil officiel, puis le nom ou le téléphone et, pour une carte, son appartenance au client. Un contrôle de provenance exige une mention reconnaissable de l’incident et du suffixe de carte. Le système bloque une carte perdue, volée ou associée à une transaction non reconnue dès que les données de vérification sont suffisantes. Après une première vérification négative, il demande une confirmation. Un nouvel échec déclenche l’escalade. Il crée un ticket pour un dossier complet vérifié et sollicite un conseiller au-delà de 10 000 DH.
-
-Les actions sont mémorisées par conversation. Chaque conversation représente une déclaration et une nouvelle déclaration démarre une nouvelle conversation. Les contrôles d’idempotence et la simulation utilisent la mémoire du processus. Un redémarrage réinitialise cette mémoire. Le journal officiel demeure local. Le modèle ne reçoit aucun accès aux outils bancaires.
+Le journal officiel reste local. Les actions et les checkpoints de conversation sont conservés en mémoire par processus. Streamlit affiche les champs masqués, le parcours, le modèle sélectionné et les mesures réellement disponibles.

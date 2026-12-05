@@ -16,6 +16,8 @@ def main():
         raise SystemExit("Qwen did not return valid expected output for the synthetic smoke case.")
     print(result.model_dump_json())
     print(asdict(metrics))
+    if args.adapter:
+        print(f"Active PEFT adapter: {args.adapter.name} · {extractor.client.identity[-1][1]}")
 
 
 if __name__ == "__main__":
